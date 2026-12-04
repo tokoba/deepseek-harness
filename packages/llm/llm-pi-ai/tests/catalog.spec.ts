@@ -1317,4 +1317,18 @@ describe('configurable-provider directory', () => {
       nativeAuth: { env: [], oauth: true },
     })
   })
+
+  it('ships github-copilot Gemini 4 Neon and Carbon models in the catalog', () => {
+    const copilot = catalogModels('github-copilot')
+    for (const id of ['gemini-4-neon', 'gemini-4-carbon']) {
+      expect(copilot.get(id)).toMatchObject({
+        id,
+        api: 'openai-completions',
+        reasoning: true,
+        input: ['text', 'image'],
+        contextWindow: 1048576,
+        maxTokens: 65536,
+      })
+    }
+  })
 })
