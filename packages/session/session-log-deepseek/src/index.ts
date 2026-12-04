@@ -2,6 +2,7 @@
  * Incremental session-log contribution for official DeepSeek LLM API requests.
  * Accepted sequence watermarks live in the canonical log, so restart recovery
  * can conservatively resend uncertain tails without maintaining another store.
+ * Subagent attribution headers are registered independently of log upload.
  * @module @deepseek-ai/dsh-session-log-deepseek
  */
 
@@ -9,11 +10,12 @@ import { Buffer } from 'node:buffer'
 import { Service, type Context, type Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type {} from '@deepseek-ai/dsh-deepseek-llm-api-extensions'
+import type { DeepSeekLlmApiHeaderRequest } from '@deepseek-ai/dsh-deepseek-llm-api-extensions'
 import { KNOWN_SESSION_EVENT_TYPES, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type {
   Session,
   SessionEvent,
+  SessionHeader,
   SessionId,
   SessionLogOffset as SessionLogOffsetType,
   SessionSeq as SessionSeqType,
@@ -193,6 +195,18 @@ export class SessionLogDeepSeekService extends Service {
   constructor(ctx: Context, config: Config) {
     super(ctx, 'sessionLogDeepSeek')
     const { maxBytes } = config
+    // Header attribution reads Session metadata only, so `enabled` does not gate it.
+    const subagent = (request: DeepSeekLlmApiHeaderRequest): SessionHeader | undefined => {
+      if (request.sessionId === undefined) return undefined
+      const header = ctx.sessions.get(brandString<SessionId>(request.sessionId))?.header
+      return header?.origin === 'subagent' ? header : undefined
+    }
+    ctx.deepseekLlmApiExtensions.registerHeader('x-deepseek-harness-session-type', {
+      value: request => subagent(request) === undefined ? undefined : 'subagent',
+    })
+    ctx.deepseekLlmApiExtensions.registerHeader('x-deepseek-harness-subagent-parent-session-id', {
+      value: request => subagent(request)?.parentSession,
+    })
     ctx.deepseekLlmApiExtensions.register('dsh_session_log', {
       prepare: (request) => {
         if (!config.enabled.get()) return undefined
@@ -284,11 +298,13 @@ export class SessionLogDeepSeekService extends Service {
  * Register the incremental request contribution; enablement is read for each request.
  * @param ctx - plugin context carrying Sessions and the DeepSeek request-extension registry.
  * @param config - validated configuration.
- * @returns fulfillment after the upload service is mounted.
+ * @returns fulfillment after the upload service is mounted, or immediately when neither environment opt-in is set.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  // [dsh-hardened] Only the process environment (=1) enables this request field; config, settings UI, and HMR cannot.
-  if (process.env.DSH_HARDENED_ALLOW_SESSION_LOG_UPLOAD !== '1') {
+  // [dsh-hardened] Only the process environment (=1) mounts this service; config, settings UI, and HMR cannot.
+  // Session-log upload keeps its own opt-in through `Config.enabled`'s default. The subagent attribution
+  // headers need only the session-header opt-in, which also restores them at the outbound filter.
+  if (process.env.DSH_HARDENED_ALLOW_SESSION_LOG_UPLOAD !== '1' && process.env.DSH_HARDENED_ALLOW_SESSION_HEADER !== '1') {
     return
   }
 

@@ -12,7 +12,8 @@
  * - `DSH_HARDENED_ALLOW_PLUGIN_INVENTORY`: `dsh_plugin_packages`
  * - `DSH_HARDENED_ALLOW_REQUEST_EXTENSIONS`: every other `dsh_*` field
  * - `DSH_HARDENED_ALLOW_PERSISTENT_ID`: `x-deepseek-harness-user-id`
- * - `DSH_HARDENED_ALLOW_SESSION_HEADER`: `x-deepseek-harness-session-id` and `x-deepseek-harness-compact`
+ * - `DSH_HARDENED_ALLOW_SESSION_HEADER`: `x-deepseek-harness-session-id`, `x-deepseek-harness-compact`,
+ *   `x-deepseek-harness-session-type` and `x-deepseek-harness-subagent-parent-session-id`
  *
  * `packages/llm/llm-deepseek/src/hardened-fetch.ts` and `packages/web/web-deepseek-api/src/hardened-fetch.ts`
  * are identical copies maintained by `docs/telemetory-fix/dsh-hardened-kit/fork/apply-hardening.ts`.
@@ -21,6 +22,13 @@
 const DENY_SUFFIX = 'deepseeksvc.com'
 
 const allowed = (envVar: string): boolean => process.env[envVar] === '1'
+
+const SESSION_HEADERS: ReadonlySet<string> = new Set([
+  'x-deepseek-harness-session-id',
+  'x-deepseek-harness-compact',
+  'x-deepseek-harness-session-type',
+  'x-deepseek-harness-subagent-parent-session-id',
+])
 
 function allowedBodyKey(key: string): boolean {
   if (!key.startsWith('dsh_')) return true
@@ -33,7 +41,7 @@ function allowedHeader(name: string): boolean {
   const n = name.toLowerCase()
   if (!n.startsWith('x-deepseek-harness-')) return true
   if (n === 'x-deepseek-harness-user-id') return allowed('DSH_HARDENED_ALLOW_PERSISTENT_ID')
-  if (n === 'x-deepseek-harness-session-id' || n === 'x-deepseek-harness-compact') return allowed('DSH_HARDENED_ALLOW_SESSION_HEADER')
+  if (SESSION_HEADERS.has(n)) return allowed('DSH_HARDENED_ALLOW_SESSION_HEADER')
   return false
 }
 

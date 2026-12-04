@@ -250,7 +250,7 @@ agent-default-model:
 | **P6** | `packages/bundle/*/cordis.patch.yml` | `DSH_TELEMETRY_MODE \|\| 'FEEDBACK_ONLY'` → `'DISABLED'`、`*.deepseeksvc.com` の URL を `http://127.0.0.1:9/dsh-hardened-blackhole` に置換、`session-telemetry-otel` 行に `disabled: true`、R1/R2 の行に `config.enabled: false` を明示 | required（session-log の行が見つかること） |
 | P7 | `packages/web/web-*deepseek*/src/*.ts` | `sendOriginalQuestion` の既定を false に | optional |
 
-`x-deepseek-harness-session-id` は**セッション単位のランダム値**（セッション間での相関はできない）なので、DeepSeek 側のキャッシュ親和性に影響する可能性を考慮し、`DSH_HARDENED_ALLOW_SESSION_HEADER=1` を設定したときに限り、**api.deepseek.com に対してのみ**送る選択肢を残した（既定は送らない）。キャッシュヒット率への影響は未検証であり、有効にするかどうかは実測で判断すること。
+`x-deepseek-harness-session-id` は**セッション単位のランダム値**（セッション間での相関はできない）なので、DeepSeek 側のキャッシュ親和性に影響する可能性を考慮し、`DSH_HARDENED_ALLOW_SESSION_HEADER=1` を設定したときに限り、**api.deepseek.com に対してのみ**送る選択肢を残した（既定は送らない）。キャッシュヒット率への影響は未検証であり、有効にするかどうかは実測で判断すること。上流 alpha.2 で追加された `x-deepseek-harness-session-type` と `x-deepseek-harness-subagent-parent-session-id`（サブエージェントであることと、直接の親セッション ID）も同じゲートで制御する（既定は送らない）。`DSH_HARDENED_ALLOW_SESSION_HEADER=1` だけで `session-log-deepseek` はこれらのヘッダ付与のためにマウントされるが、ログ送信は従来どおり `DSH_HARDENED_ALLOW_SESSION_LOG_UPLOAD=1` が別途必要で、出口側の `hardenedFetch` もこの変数がなければ両ヘッダを落とす。
 
 ### 7.3 主要な差分（フィクスチャへの適用結果から抜粋）
 
