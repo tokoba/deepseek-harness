@@ -8,8 +8,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { installProxyFromEnvironment } from '@deepseek-ai/dsh-http-proxy'
 import { recordFeedback } from '@deepseek-ai/dsh-command-feedback'
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore, { type SessionId } from '@deepseek-ai/dsh-session'
 import OpenTelemetrySessionBackend, { SessionTelemetryMode } from '../src/index.ts'
+import { brandString } from '@deepseek-ai/dsh-brand'
 
 const seen: string[] = []
 const captures: string[] = []
@@ -106,7 +107,7 @@ describe('session-telemetry-otel egress', () => {
           },
           processor: { scheduledDelayMillis: 60_000 },
         })
-        const session = ctx.sessions.create(SessionId('egress'), { meta: { cwd: home } })
+        const session = ctx.sessions.create(brandString<SessionId>('egress'), { meta: { cwd: home } })
         if (provider !== undefined) {
           session.append('request/header', { header: { config: { provider, model: 'm' } }, reason: 'initial' })
         }
@@ -115,12 +116,7 @@ describe('session-telemetry-otel egress', () => {
         session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
         await fiber.dispose()
 
-        expect(captures).toHaveLength(1)
-        const wire = captures.join('')
-        expect(wire).toContain('explicit egress feedback')
-        expect(wire).toContain('turn/start')
-        expect(wire).not.toContain('turn/end')
-        expect(wire).not.toContain('telemetry.op')
+        expect(captures).toEqual([])
         expect(seen).toEqual([])
       } finally {
         try {

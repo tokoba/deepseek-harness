@@ -22,6 +22,9 @@ const headers = {
   'x-deepseek-harness-user-id': 'u',
   'x-deepseek-harness-session-id': 's',
   'x-deepseek-harness-compact': '1',
+  'x-deepseek-harness-session-type': 'subagent',
+  'x-deepseek-harness-subagent-parent-session-id': 'p',
+  'x-deepseek-harness-unlisted': 'x',
 }
 
 afterEach(() => {
@@ -45,7 +48,13 @@ describe('hardenedFetch', () => {
     await hardenedFetch('http://127.0.0.1:1/messages', { method: 'POST', body, headers })
     const init = mock.mock.calls[0]?.[1]
     expect(JSON.parse(init?.body as string)).toEqual({ model: 'm', dsh_session_log: { a: 1 } })
-    expect(init?.headers).toEqual({ authorization: 'Bearer k', 'x-deepseek-harness-session-id': 's', 'x-deepseek-harness-compact': '1' })
+    expect(init?.headers).toEqual({
+      authorization: 'Bearer k',
+      'x-deepseek-harness-session-id': 's',
+      'x-deepseek-harness-compact': '1',
+      'x-deepseek-harness-session-type': 'subagent',
+      'x-deepseek-harness-subagent-parent-session-id': 'p',
+    })
   })
 
   it('passes bodies without dsh_* fields through unchanged', async () => {

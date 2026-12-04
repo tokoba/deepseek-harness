@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import LlmRuntime, { createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import LlmRuntime, { createUserMessage, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
 const configurations = new WeakMap<Context, Awaited<ReturnType<typeof liveConfig>>>()
@@ -1075,7 +1076,7 @@ describe('compat switches', () => {
     await assemble(ctx, {
       provider: 'acme-gateway',
       model: 'acme-think',
-      reasoningEffort: ReasoningEffortId('high'),
+      reasoningEffort: brandString<ReasoningEffortId>('high'),
       system: 'you are a harness',
       messages: [],
     })
@@ -1315,5 +1316,19 @@ describe('configurable-provider directory', () => {
       defaultBaseURL: 'https://chatgpt.com/backend-api',
       nativeAuth: { env: [], oauth: true },
     })
+  })
+
+  it('ships github-copilot Gemini 4 Neon and Carbon models in the catalog', () => {
+    const copilot = catalogModels('github-copilot')
+    for (const id of ['gemini-4-neon', 'gemini-4-carbon']) {
+      expect(copilot.get(id)).toMatchObject({
+        id,
+        api: 'openai-completions',
+        reasoning: true,
+        input: ['text', 'image'],
+        contextWindow: 1048576,
+        maxTokens: 65536,
+      })
+    }
   })
 })

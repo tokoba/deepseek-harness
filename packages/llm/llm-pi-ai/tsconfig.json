@@ -52,6 +52,9 @@
     },
     {
       "path": "../../workspace/workspace"
+    },
+    {
+      "path": "../../boot/app-boot"
     }
   ]
 }
