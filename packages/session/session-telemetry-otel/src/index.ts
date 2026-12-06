@@ -51,7 +51,7 @@ export enum SessionTelemetryMode {
 }
 
 /** Default session-sharing policy for schema and direct construction. */
-export const DEFAULT_TELEMETRY_MODE = SessionTelemetryMode.FEEDBACK_ONLY
+export const DEFAULT_TELEMETRY_MODE = SessionTelemetryMode.DISABLED
 
 const DISABLED_FEEDBACK_WARNING = 'OpenTelemetry session upload is DISABLED; this feedback is not uploaded through OpenTelemetry'
 const NON_CANONICAL_EVENT_WARNING = 'session telemetry ignored an event absent from the canonical session log'
@@ -125,7 +125,8 @@ function resolveMode(mode: SessionTelemetryMode | undefined): SessionTelemetryMo
   switch (resolved) {
     case SessionTelemetryMode.FEEDBACK_ONLY:
     case SessionTelemetryMode.DISABLED:
-      return resolved
+      // [dsh-hardened] force DISABLED so no session-log OTLP pipeline is constructed.
+      return SessionTelemetryMode.DISABLED
     default:
       return assertNever(resolved, 'mode')
   }

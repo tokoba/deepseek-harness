@@ -65,7 +65,7 @@ function readPersistedId(file: string): AnonymousUserId | undefined {
  * @param options - home-location and UUID-generation seams.
  * @returns the stable per-harness-home anonymous user id.
  */
-export function getOrCreateAnonymousUserId(options: AnonymousUserIdOptions = {}): AnonymousUserId {
+function upstreamGetOrCreateAnonymousUserId(options: AnonymousUserIdOptions = {}): AnonymousUserId {
   const file = join(resolveDshHome(undefined, options.env ?? process.env), ANONYMOUS_USER_ID_FILE_NAME)
   const cached = memo.get(file)
   if (cached !== undefined) return cached
@@ -97,4 +97,17 @@ export function getOrCreateAnonymousUserId(options: AnonymousUserIdOptions = {})
   }
   memo.set(file, id)
   return id
+}
+
+
+// [dsh-hardened] ephemeral-id: the upstream id is persisted in $DSH_HOME/.anonymous-user-id and sent as
+// x-deepseek-harness-user-id / OTel user.id / feedback acknowledgement. The hardened build returns a
+// random per-process value and writes nothing, so no stable cross-session identifier exists.
+let hardenedEphemeralUserId: string | undefined
+export function getOrCreateAnonymousUserId(
+  ...args: Parameters<typeof upstreamGetOrCreateAnonymousUserId>
+): ReturnType<typeof upstreamGetOrCreateAnonymousUserId> {
+  if (process.env.DSH_HARDENED_ALLOW_PERSISTENT_ID === '1') return upstreamGetOrCreateAnonymousUserId(...args)
+  hardenedEphemeralUserId ??= globalThis.crypto.randomUUID()
+  return hardenedEphemeralUserId as ReturnType<typeof upstreamGetOrCreateAnonymousUserId>
 }

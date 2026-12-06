@@ -4,6 +4,7 @@ import { type ExporterMetrics, getSharedConfigurationDefaults, mergeOtlpSharedCo
 import { JsonLogsSerializer, LogsExporterMetricsHelper } from '@opentelemetry/otlp-transformer'
 import type { LogRecordExporter, ReadableLogRecord } from '@opentelemetry/sdk-logs'
 
+import { ExportResultCode } from '@opentelemetry/core' // [dsh-hardened]
 /** `otel.component.type` reported by OTLP HTTP log exporter self-observability metrics. */
 const OTLP_HTTP_LOG_EXPORTER_COMPONENT_TYPE = 'otlp_http_log_exporter'
 
@@ -23,9 +24,16 @@ export type LogExporterOptions = Omit<OTLPExporterNodeConfigBase, 'selfObsMeterP
  * @param options - explicit endpoint, headers, agent, and SDK transport settings.
  * @returns the exporter owned by one independent log pipeline.
  */
-export function createLogExporter(options: LogExporterOptions): LogRecordExporter {
-  return new OTLPExporterBase(createOtlpHttpExportDelegate(
-    logTransportOptions(options), JsonLogsSerializer, OTLP_HTTP_LOG_EXPORTER_COMPONENT_TYPE, LogsExporterMetricsHelper, undefined))
+export function createLogExporter(_options: LogExporterOptions): LogRecordExporter {
+  // [dsh-hardened] OTLP HTTP log export disabled.
+  void createOtlpHttpExportDelegate; void OTLPExporterBase; void JsonLogsSerializer; void OTLP_HTTP_LOG_EXPORTER_COMPONENT_TYPE
+  return {
+    export(_records, resultCallback) {
+      resultCallback({ code: ExportResultCode.SUCCESS })
+    },
+    forceFlush: () => Promise.resolve(),
+    shutdown: () => Promise.resolve(),
+  }
 }
 
 /**

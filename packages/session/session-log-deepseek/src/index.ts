@@ -62,7 +62,7 @@ export interface Config {
 
 /** Validated Session-log request contribution configuration. */
 export const Config = z.object({
-  enabled: z.boolean().default(true).volatile(),
+  enabled: z.boolean().default(false).volatile(),
   maxBytes: z.number().step(1).min(1).default(8 * 1024 * 1024),
 })
 
@@ -312,5 +312,11 @@ export class SessionLogDeepSeekService extends Service {
  * @returns fulfillment after the upload service is mounted.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
+  // [dsh-hardened] gate DSH_HARDENED_ALLOW_SESSION_LOG_UPLOAD: dsh_session_log upload disabled unless explicitly re-enabled.
+  // UI switches, profile patches and HMR cannot re-enable it; only process.env can.
+  if (process.env.DSH_HARDENED_ALLOW_SESSION_LOG_UPLOAD !== '1') {
+    return
+  }
+
   await ctx.plugin(SessionLogDeepSeekService, config)
 }
