@@ -16,8 +16,8 @@ import {
   resolveTargetPolicy,
 } from '@deepseek-ai/dsh-compaction-basic/src/config.ts'
 import type { CompactionResult } from '@deepseek-ai/dsh-compaction'
-import LlmRuntime, { createUserMessage, type ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '@deepseek-ai/dsh-llm'
-import type { ContextFormed, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { createUserMessage, type ToolCallId, ReasoningEffortId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '@deepseek-ai/dsh-llm'
+import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import type {
   ContentBlock,
   GenerateOptions,
@@ -1400,6 +1400,13 @@ class ScriptedAdapter extends LlmAdapter {
     super()
   }
 
+  override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+    return Promise.resolve({
+      provider, id: model, name: model,
+      reasoning: { efforts: [{ id: ReasoningEffortId('high'), name: 'High' }] },
+    })
+  }
+
   override async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
     this.lastOptions = options
     for (const [index, block] of this.blocks.entries()) {
@@ -1640,6 +1647,40 @@ describe('default one-shot summarizer', () => {
     expect(output.model).toBe('routed')
     expect(adapter.lastOptions?.provider).toBe('routed')
     expect(adapter.lastOptions?.model).toBe('routed')
+  })
+
+  it('inherits the routed reasoning effort only when summarizing on the routed model', async () => {
+    const { adapter, compact } = await summarizerHarness([{ type: 'text', text: 'summary' }], undefined, 'routed')
+    const session = await createUnpublishedSession(fixtureCtx, { id: brandString<SessionId>('unanswered-effort') })
+    session.append('request/header', {
+      header: { config: { provider: 'routed', model: 'routed', reasoningEffort: ReasoningEffortId('high') } },
+      reason: 'initial',
+    })
+    await compact.runSummarize(promptInput('history'), agent(session, 'fallback'))
+    expect(adapter.lastOptions?.reasoningEffort).toBe('high')
+
+    const configured = await summarizerHarness([{ type: 'text', text: 'summary' }], undefined, MODEL, {
+      auto: false, summarizationProvider: MODEL, summarizationModel: MODEL,
+    })
+    const other = await conversation(fixtureCtx, 1)
+    other.append('request/header', {
+      header: { config: { provider: 'routed', model: 'routed', reasoningEffort: ReasoningEffortId('high') } },
+      reason: 'initial',
+    })
+    await configured.compact.runSummarize(promptInput('history'), agent(other, 'fallback'))
+    expect(configured.adapter.lastOptions).not.toHaveProperty('reasoningEffort')
+  })
+
+  it('does not inherit the latest request effort when the summary goes to the model that last answered', async () => {
+    const { adapter, compact } = await summarizerHarness([{ type: 'text', text: 'summary' }])
+    const session = await conversation(fixtureCtx, 1)
+    session.append('request/header', {
+      header: { config: { provider: 'routed', model: 'routed', reasoningEffort: ReasoningEffortId('high') } },
+      reason: 'change',
+    })
+    await compact.runSummarize(promptInput('history'), agent(session, 'fallback'))
+    expect(adapter.lastOptions).toMatchObject({ provider: MODEL, model: MODEL })
+    expect(adapter.lastOptions).not.toHaveProperty('reasoningEffort')
   })
 
   it('summarizes on the route that last answered, with its policy, after a later request got no response', async () => {
