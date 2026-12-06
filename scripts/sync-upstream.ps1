@@ -1,6 +1,7 @@
 param(
   [string]$Target = 'upstream/master',
-  [string]$WorktreePath = 'c:\Drive\ts\deepseek-harness-rebuild',
+  [string]$RepoPath = 'c:\Drive\ts\deepseek-harness',
+  [string]$WorktreePath = 'c:\Drive\ts\deepseek-harness\.worktrees\deepseek-harness-rebuild',
   [string]$OpsPath = 'c:\Drive\ts\dsh-ops',
   [string]$BranchName = '',
   [switch]$SkipInstall,
@@ -13,13 +14,23 @@ if ([string]::IsNullOrWhiteSpace($BranchName)) {
   $BranchName = "sync/rebuild-$(Get-Date -Format 'yyyyMMdd-HHmm')"
 }
 
+Write-Host "==> Fetching upstream tags and branches..."
+git -C $RepoPath fetch upstream --tags
+if ($LASTEXITCODE -ne 0) { throw 'git fetch upstream failed' }
+
+if (-not (Test-Path -LiteralPath $WorktreePath)) {
+  $worktreeParent = Split-Path -Parent $WorktreePath
+  if (-not (Test-Path -LiteralPath $worktreeParent)) {
+    New-Item -ItemType Directory -Path $worktreeParent -Force | Out-Null
+  }
+  Write-Host "==> Creating rebuild worktree '$WorktreePath' on branch '$BranchName' from '$Target'..."
+  git -C $RepoPath worktree add -B $BranchName $WorktreePath $Target
+  if ($LASTEXITCODE -ne 0) { throw "git worktree add -B $BranchName $WorktreePath $Target failed" }
+}
+
 Push-Location $WorktreePath
 try {
-  Write-Host "==> Fetching upstream tags and branches..."
-  git fetch upstream --tags
-  if ($LASTEXITCODE -ne 0) { throw 'git fetch upstream failed' }
-
-  Write-Host "==> Creating rebuild branch '$BranchName' from '$Target'..."
+  Write-Host "==> Checking out rebuild branch '$BranchName' from '$Target'..."
   git checkout -B $BranchName $Target
   if ($LASTEXITCODE -ne 0) { throw "git checkout -B $BranchName $Target failed" }
 
