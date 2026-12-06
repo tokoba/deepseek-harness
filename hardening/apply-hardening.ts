@@ -110,8 +110,8 @@ function gateApply(src: string, envVar: string, what: string): { out: string; ok
   if (!m) return { out: src, ok: false }
   const at = m.index + m[0].length
   const guard =
-    `\n  // ${MARK} gate ${envVar}: ${what} is compiled out of the request path unless explicitly re-enabled.\n` +
-    `  // UI switches, profile patches and HMR cannot re-enable it; only the process environment can.\n` +
+    `\n  // ${MARK} gate ${envVar}: ${what} disabled unless explicitly re-enabled.\n` +
+    `  // UI switches, profile patches and HMR cannot re-enable it; only process.env can.\n` +
     `  if (process.env.${envVar} !== '1') {\n` +
     `    return\n` +
     `  }\n`
