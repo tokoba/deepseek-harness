@@ -46,6 +46,14 @@ import type {
   RouteCatalog,
 } from './catalog.ts'
 import { buildProvider, supportedProtocols } from './provider.ts'
+import type { PiAiCacheWarmerConfig } from './cache-warmer.ts'
+
+/** TTL values the OpenAI Responses `prompt_cache_options.ttl` field accepts. */
+export const OPENAI_PROMPT_CACHE_TTLS = ['30m', '12h'] as const
+/** One {@link OPENAI_PROMPT_CACHE_TTLS} value. */
+export type OpenAIPromptCacheTtl = typeof OPENAI_PROMPT_CACHE_TTLS[number]
+
+export type { PiAiCacheWarmerConfig } from './cache-warmer.ts'
 
 /** Default maximum idle interval while an adapter stream read is outstanding. */
 export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 300_000
@@ -172,6 +180,21 @@ export interface PiAiProviderProfile {
   thinkingBudgets?: ThinkingBudgets
   /** Prompt-cache retention preference. */
   cacheRetention?: CacheRetention
+  /**
+   * Prompt-cache TTL sent as `prompt_cache_options: {mode: "implicit", ttl}`
+   * on this route's `openai-responses` requests, replacing
+   * `prompt_cache_retention`; absent leaves pi-ai's own cache fields. Only
+   * GPT-5.6 and later models accept the field. `12h` writes cost twice the
+   * input price instead of 1.25 times and keep the prefix for at least 12 hours.
+   * Ignored when `cacheRetention` is `none`.
+   */
+  openaiPromptCacheTtl?: OpenAIPromptCacheTtl
+  /**
+   * Prompt-cache keepalive for this route's Anthropic-protocol models; absent
+   * disables it. Each ping is a billed request that resends the Session's last
+   * main request with a small output cap shortly before the cache TTL expires.
+   */
+  cacheWarmer?: PiAiCacheWarmerConfig
   /** Streaming transport preference. */
   transport?: Transport
   /** HTTP/provider SDK timeout in milliseconds. */
@@ -391,6 +414,14 @@ const profile = z.object({
   reasoning: z.union(THINKING_LEVELS),
   thinkingBudgets,
   cacheRetention: z.union(['none', 'short', 'long']),
+  openaiPromptCacheTtl: z.union(OPENAI_PROMPT_CACHE_TTLS),
+  cacheWarmer: z.object({
+    maxPingsPerIdle: z.natural().min(1),
+    dailyCreditBudget: z.number().min(0),
+    minPrefixTokens: z.natural(),
+    marginMs: z.natural(),
+    pingMaxTokens: z.natural().min(1),
+  }),
   transport: z.union(['sse', 'websocket', 'websocket-cached', 'auto']),
   timeoutMs: z.natural(),
   websocketConnectTimeoutMs: z.natural(),
@@ -468,6 +499,35 @@ function rejectRemovedFields(provider: string, source: PiAiProviderProfile): voi
   }
 }
 
+/**
+ * Validate a keepalive section. Schemastery materializes an absent section as
+ * {}, so an empty one means disabled; a non-empty one must set every field.
+ * @param provider - route key, for diagnostics.
+ * @param warmer - the configured section.
+ * @returns the complete section, or undefined when keepalive is disabled.
+ */
+function resolveCacheWarmer(provider: string, warmer: Partial<PiAiCacheWarmerConfig> | undefined): PiAiCacheWarmerConfig | undefined {
+  if (warmer === undefined || Object.keys(warmer).length === 0) return undefined
+  const integer = (name: Exclude<keyof PiAiCacheWarmerConfig, 'dailyCreditBudget'>, min: number): void => {
+    const value = warmer[name]
+    if (value === undefined) {
+      throw new Error(`llm-pi-ai: provider "${provider}" cacheWarmer.${name} is required when cacheWarmer is set`)
+    }
+    if (!Number.isSafeInteger(value) || value < min) {
+      throw new Error(`llm-pi-ai: provider "${provider}" cacheWarmer.${name} must be an integer of at least ${min}`)
+    }
+  }
+  integer('maxPingsPerIdle', 1)
+  integer('minPrefixTokens', 0)
+  integer('marginMs', 0)
+  integer('pingMaxTokens', 1)
+  const budget = warmer.dailyCreditBudget
+  if (budget === undefined || !Number.isFinite(budget) || budget < 0) {
+    throw new Error(`llm-pi-ai: provider "${provider}" cacheWarmer.dailyCreditBudget must be set to a finite number of at least 0`)
+  }
+  return warmer as PiAiCacheWarmerConfig
+}
+
 /** Reject a profile header that Fetch cannot put on a provider request. */
 function assertValidHeaders(provider: string, headers: Readonly<Record<string, string>> | undefined): void {
   for (const [name, value] of Object.entries(headers ?? {})) {
@@ -515,6 +575,7 @@ export function resolveProfiles(
       throw new Error(`llm-pi-ai: provider "${provider}" has an empty displayName`)
     }
     assertValidHeaders(provider, source.headers)
+    const cacheWarmer = resolveCacheWarmer(provider, source.cacheWarmer)
     const streamIdleTimeoutMs = source.streamIdleTimeoutMs ?? DEFAULT_STREAM_IDLE_TIMEOUT_MS
     if (!Number.isFinite(streamIdleTimeoutMs)
       || streamIdleTimeoutMs <= 0
@@ -593,13 +654,16 @@ export function resolveProfiles(
       if (validation === 'strict' || !(error instanceof PiAiCatalogError)) throw error
       catalogError ??= error.message
     }
-    const { apiKeyEnv, retryPolicy, models: _models, displayName: _displayName, requestImageMaxBytes, ...rest } = source
+    const {
+      apiKeyEnv, retryPolicy, models: _models, displayName: _displayName, cacheWarmer: _cacheWarmer, requestImageMaxBytes, ...rest
+    } = source
     resolved.set(provider, {
       ...rest,
       ...requestImageMaxBytes === undefined ? {} : { maxImageBytes: requestImageMaxBytes },
       provider,
       displayName,
       ...apiKeyEnv === undefined ? {} : { apiKeyEnv: credentialRef(apiKeyEnv) },
+      ...cacheWarmer === undefined ? {} : { cacheWarmer },
       streamIdleTimeoutMs,
       maxRequestImageBytes,
       maxRequestImages,

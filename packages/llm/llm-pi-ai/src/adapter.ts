@@ -28,6 +28,7 @@
 
 import type {
   Api,
+  AssistantMessageEvent,
   AuthContext,
   CredentialStore,
   Model,
@@ -37,6 +38,7 @@ import type {
   ProviderResponse,
   SimpleStreamOptions,
   ThinkingLevel,
+  Usage,
 } from '@earendil-works/pi-ai'
 import {
   attributionHeaders,
@@ -60,6 +62,7 @@ import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attac
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { idleWatchdog, timeoutOf } from '@deepseek-ai/dsh-timeout'
 import type { ResolvedPiAiProviderProfile } from './config.ts'
+import type { PiAiCacheWarmer } from './cache-warmer.ts'
 import { requestImageTarget, toPiContext } from './context.ts'
 import { resolveImageRequestBudget } from './image-policy.ts'
 import { conversationUpdates, createModels, getSupportedThinkingLevels } from './models.ts'
@@ -137,6 +140,28 @@ export interface PiAiAdapterOptions {
    * conversation report them again.
    */
   onThinkingOmitted?: (detail: { provider: string; model: string; count: number }) => void
+  /**
+   * Prompt-cache keepalive owned by the plugin instance. Every request with a
+   * Session id cancels that Session's pending ping; a completed main request on
+   * a route with `cacheWarmer` configured arms a new one.
+   */
+  warmer?: PiAiCacheWarmer
+}
+
+/**
+ * Pass pi-ai events through unchanged while reporting the terminal usage.
+ * @param events - one request's pi-ai events.
+ * @param onDone - receives the usage of a `done` event.
+ * @returns the same events.
+ */
+async function* tapDoneUsage(
+  events: AsyncIterable<AssistantMessageEvent>,
+  onDone: (usage: Usage) => void,
+): AsyncIterable<AssistantMessageEvent> {
+  for await (const event of events) {
+    if (event.type === 'done') onDone(event.message.usage)
+    yield event
+  }
 }
 
 /** The two auth injectables a pi-ai collection is built with. */
@@ -145,6 +170,30 @@ export interface PiAiAuthInjection {
   credentials: CredentialStore
   /** Ambient lookups a provider performs while resolving its own auth. */
   authContext: AuthContext
+}
+
+/**
+ * Payload hook that sends the profile's `openaiPromptCacheTtl` as
+ * `prompt_cache_options: {mode: "implicit", ttl}` and drops
+ * `prompt_cache_retention`. The hook also runs for cache-warmer pings, which
+ * reuse these options, so a ping reads the same cache entry.
+ * @param profile - the resolved route profile.
+ * @param model - the request model.
+ * @returns an `onPayload` option, or nothing when the profile or protocol does not apply.
+ */
+export function openaiPromptCacheHook(
+  profile: Pick<ResolvedPiAiProviderProfile, 'openaiPromptCacheTtl' | 'cacheRetention'>,
+  model: Pick<Model<Api>, 'api'>,
+): Pick<SimpleStreamOptions, 'onPayload'> {
+  const ttl = profile.openaiPromptCacheTtl
+  if (ttl === undefined || model.api !== 'openai-responses' || profile.cacheRetention === 'none') return {}
+  return {
+    onPayload: (payload) => {
+      if (typeof payload !== 'object' || payload === null) return undefined
+      const { prompt_cache_retention: _retention, ...rest } = payload as Record<string, unknown>
+      return { ...rest, prompt_cache_options: { mode: 'implicit', ttl } }
+    },
+  }
 }
 
 /** Copy profile stream knobs into pi-ai's common option vocabulary. */
@@ -490,15 +539,24 @@ export class PiAiAdapter extends LlmAdapter {
       // The last response decides: pi-ai reports each one, and a call it
       // resends ends on the response to the request it sent last.
       let lastResponse: ProviderResponse | undefined
-      const events = snapshot.models.streamSimple(model, context, {
+      const sessionKey = options.sessionId === undefined ? undefined : String(options.sessionId)
+      const warmer = this.config.warmer
+      const generation = sessionKey === undefined ? undefined : warmer?.begin(sessionKey)
+      const streamOptions: SimpleStreamOptions = {
         ...profileOptions(profile, reasoning, apiKey),
         onResponse: (response) => { lastResponse = response },
         ...options.temperature === undefined ? {} : { temperature: options.temperature },
         ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
-        ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
-        signal: watchdog.signal,
+        ...sessionKey === undefined ? {} : { sessionId: sessionKey },
         headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders),
-      })
+        ...openaiPromptCacheHook(profile, model),
+      }
+      const sentAt = Date.now()
+      let completedUsage: Usage | undefined
+      const events = tapDoneUsage(
+        snapshot.models.streamSimple(model, context, { ...streamOptions, signal: watchdog.signal }),
+        (usage) => { completedUsage = usage },
+      )
       const chunks = toStreamChunks(events, model.contextWindow, options.signal, model.id, digest, () => lastResponse)
       const iterator = chunks[Symbol.asyncIterator]()
       let exhausted = false
@@ -507,6 +565,21 @@ export class PiAiAdapter extends LlmAdapter {
           const result = await watchdog.next(iterator)
           if (result.done) {
             exhausted = true
+            // Only a main conversation request (no purpose) is the prefix the next human turn extends.
+            if (warmer !== undefined && sessionKey !== undefined && generation !== undefined
+              && options.purpose === undefined && profile.cacheWarmer !== undefined && completedUsage !== undefined) {
+              warmer.arm({
+                sessionId: sessionKey,
+                provider: options.provider,
+                stream: (target, piContext, piOptions) => snapshot.models.streamSimple(target, piContext, piOptions),
+                model,
+                context,
+                options: streamOptions,
+                usage: completedUsage,
+                config: profile.cacheWarmer,
+                sentAt,
+              }, generation)
+            }
             return
           }
           yield result.value
