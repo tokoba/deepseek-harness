@@ -1,0 +1,25 @@
+# $DSH_HOME/cordis.patch.yml
+# 上流の packages/bundle/*/cordis.patch.yml を改変せず、テレメトリ・外部送信行を無効化する。
+# 注意: Cordis patch の `config` は行全体を置換するため、disabled: true の行には config を書かない。
+
+- id: session-log-deepseek
+  name: '@deepseek-ai/dsh-session-log-deepseek'
+  config:
+    enabled: false
+
+- id: plugin-package-inventory-deepseek
+  name: '@deepseek-ai/dsh-plugin-package-inventory-deepseek'
+  config:
+    enabled: false
+
+- id: session-telemetry-otel
+  name: '@deepseek-ai/dsh-session-telemetry-otel'
+  disabled: true
+
+- id: desktop-product-telemetry
+  name: '@deepseek-ai/dsh-host-product-telemetry-otel'
+  disabled: true
+
+- id: product-analytics
+  name: '@deepseek-ai/dsh-client-product-analytics'
+  disabled: true
