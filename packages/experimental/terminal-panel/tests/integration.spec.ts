@@ -29,7 +29,7 @@ describe.skipIf(process.platform === 'win32')('sidebar terminals in a real shell
       await ctx.plugin(LocalSubprocessRuntime)
       await ctx.plugin(SandboxPolicyService, { mode: 'danger-full-access', workspaceRoot: root })
       const controller = new TerminalController(ctx, {
-        shell: { path: '/bin/sh', name: 'sh', args: ['-i'] }, shellCandidates: [], maxTerminals: 8, maxAgentTerminals: 4, maxCols: 500, maxRows: 200,
+        shell: { path: '/bin/sh', name: 'sh', args: ['-i'] }, environmentMode: { get: () => 'scrubbed' }, shellCandidates: [], maxTerminals: 8, maxAgentTerminals: 4, maxCols: 500, maxRows: 200,
         scrollback: 1000, maxBufferedBytes: 2_097_152, maxInputBytes: 65_536, disposeGraceMs: 1000, unattendedTimeoutMs: 0,
         activityPollIntervalMs: 30_000, cleanupRetryMs: 60_000,
       })

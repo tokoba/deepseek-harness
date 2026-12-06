@@ -1,8 +1,9 @@
 /** Session-owned user terminals with the execution environment's system-user permissions. */
 import { randomUUID } from 'node:crypto'
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context, Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { SubprocessTerminalEnvironmentMode } from '@deepseek-ai/dsh-subprocess'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
@@ -30,6 +31,8 @@ declare module '@deepseek-ai/cordis' {
 
 /** Deployment limits and an optional shell profile. */
 export interface Config {
+  /** Sidebar-only inheritance for new terminals; live updates preserve existing shells. Defaults to `scrubbed`. */
+  readonly environmentMode: Volatile<SubprocessTerminalEnvironmentMode>
   /** Explicit shell profile; omission uses the execution environment's default shell. */
   readonly shell?: {
     /** Executable path or PATH name, verified by the subprocess provider. */
@@ -88,6 +91,8 @@ interface OwnedSession {
 interface TerminalLaunch {
   readonly argv: readonly string[]
   readonly env: Record<string, string>
+  /** Whether the shell starts from the ordinary scrubbed environment or the user's login environment. */
+  readonly environmentMode: SubprocessTerminalEnvironmentMode
   readonly info: WebTerminalInfo
   /** Removes files the launch created once the process has ended; it must not throw. */
   readonly release?: () => Promise<void>
@@ -107,10 +112,11 @@ function terminalTitle(title: string): string {
 /** Typed Remote control of transient Session-owned terminal processes. */
 export class TerminalController extends TypertRemoteService {
   static inject = ['subprocess', 'sandboxPolicy', 'workingDirectory', 'typert']
-  static Config: z<Config> = z.object({
+  static Config = z.object({
     shell: z.union([z.object({
       path: z.string().required(), name: z.string().required(), args: z.array(z.string()).default([]),
     }), z.const(undefined)]),
+    environmentMode: z.union(['scrubbed', 'inherit-user'] as const).default('scrubbed').volatile(),
     shellCandidates: z.array(z.string().min(1)).default(['zsh', 'bash', 'fish', 'pwsh', 'powershell', 'cmd']),
     maxTerminals: z.number().step(1).min(1).default(8),
     maxAgentTerminals: z.number().step(1).min(1).default(4),
@@ -441,6 +447,7 @@ export class TerminalController extends TypertRemoteService {
     if (shell === undefined) throw new Error('Selected shell is not available in this execution environment')
     return {
       argv: [shell.path, ...shell.args], env: { DSH_SESSION_ID: agent.id },
+      environmentMode: this.config.environmentMode.get(),
       info: { id: request.id, shell, title: shell.name, cwd, cols: request.cols, rows: request.rows, state: 'running', exitCode: null, origin: 'user', control: 'user' },
     }
   }
@@ -459,6 +466,8 @@ export class TerminalController extends TypertRemoteService {
     const history = confined ? { HISTFILE: keepsHistory ? historyFile : '' } : {}
     return {
       argv, env: { ...request.env, DSH_SESSION_ID: agent.id, ...history },
+      // `environmentMode` configures sidebar terminals only; a model-launched shell never inherits the person's environment.
+      environmentMode: 'scrubbed',
       info: {
         id, shell, title: request.title, cwd, cols: request.cols, rows: request.rows, state: 'running', exitCode: null,
         origin: 'agent', control: 'agent', sandboxMode: request.policy.mode,
@@ -536,10 +545,10 @@ export class TerminalController extends TypertRemoteService {
   private async spawn(
     agent: Agent, owner: OwnedSession, id: WebTerminalId, prepare: (signal: AbortSignal) => Promise<TerminalLaunch>, signal: AbortSignal,
   ): Promise<BrowserTerminal> {
-    const { info, argv, env, release } = await prepare(signal)
+    const { info, argv, env, environmentMode, release } = await prepare(signal)
     const handle = await this.execution(agent).subprocess.spawnTerminal({
       argv, cwd: info.cwd, cols: info.cols, rows: info.rows,
-      terminalType: 'xterm-256color', env,
+      terminalType: 'xterm-256color', env, environmentMode,
       shellActivity: true,
       graceMs: this.config.disposeGraceMs, signal,
     })

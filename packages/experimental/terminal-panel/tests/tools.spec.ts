@@ -138,7 +138,7 @@ describe('plugin', () => {
     await ctx.plugin(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: '/workspace' })
     // The Service registers itself on construction; the plugin's injection waits for it.
     const controller = new TerminalController(ctx, {
-      shellCandidates: [], maxTerminals: 8, maxAgentTerminals: 4, maxCols: 500, maxRows: 200, scrollback: 1000, maxBufferedBytes: 2_097_152,
+      environmentMode: { get: () => 'scrubbed' }, shellCandidates: [], maxTerminals: 8, maxAgentTerminals: 4, maxCols: 500, maxRows: 200, scrollback: 1000, maxBufferedBytes: 2_097_152,
       maxInputBytes: 65_536, disposeGraceMs: 1000, unattendedTimeoutMs: 0, activityPollIntervalMs: 30_000, cleanupRetryMs: 60_000,
     })
     const fiber = ctx.plugin(TerminalPanel, TerminalPanel.Config(config))
