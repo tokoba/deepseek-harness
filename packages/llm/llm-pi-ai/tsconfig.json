@@ -51,6 +51,9 @@
       "path": "../../settings/settings"
     },
     {
+      "path": "../../workspace/workspace"
+    },
+    {
       "path": "../../boot/app-boot"
     }
   ]
