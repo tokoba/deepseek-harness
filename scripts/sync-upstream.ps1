@@ -45,7 +45,8 @@ try {
   $topics = @(
     'topic/compaction-basic',
     'topic/sidebar-terminal-env',
-    'topic/llm-pi-ai-cache'
+    'topic/llm-pi-ai-cache',
+    'topic/fork-ops-skill'
   )
 
   foreach ($topic in $topics) {
@@ -62,6 +63,13 @@ try {
     Write-Host "==> Running pnpm install..."
     pnpm install
     if ($LASTEXITCODE -ne 0) { throw 'pnpm install failed' }
+  }
+
+  git add pnpm-lock.yaml
+  git diff --cached --quiet -- pnpm-lock.yaml
+  if ($LASTEXITCODE -ne 0) {
+    git commit -m 'chore(deps): regenerate pnpm-lock.yaml'
+    if ($LASTEXITCODE -ne 0) { throw 'lockfile commit failed' }
   }
 
   if (-not $SkipVerify) {
