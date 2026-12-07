@@ -51,7 +51,7 @@ try {
 
   foreach ($topic in $topics) {
     Write-Host "==> Cherry-picking $topic..."
-    git cherry-pick $topic
+    git cherry-pick "$Target..$topic"
     if ($LASTEXITCODE -ne 0) { throw "git cherry-pick $topic failed; resolve conflicts and continue" }
   }
 
