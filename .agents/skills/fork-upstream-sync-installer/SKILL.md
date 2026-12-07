@@ -86,7 +86,7 @@ git -C $wt checkout --detach upstream/master
 powershell -ExecutionPolicy Bypass -File C:\Drive\ts\dsh-ops\scripts\sync-upstream.ps1 -Target upstream/master
 ```
 
-スクリプトは次を順に行う: ブランチ `sync/rebuild-<yyyyMMdd-HHmm>` 作成、codemod 適用とコミット、`$topics` の cherry-pick、上流 `pnpm-lock.yaml` の復元と `pnpm install`、lockfile 再生成のコミット、`pnpm dsh --profile web --dump-config`、`pnpm run build:artifacts`、`pnpm run build:check`。
+スクリプトは次を順に行う: ブランチ `sync/rebuild-<yyyyMMdd-HHmm>` 作成、codemod 適用とコミット、各トピックの `<Target>..<topic>` 範囲の cherry-pick（そのため事前の rebase が必要）、上流 `pnpm-lock.yaml` の復元と `pnpm install`、lockfile 再生成のコミット、`pnpm dsh --profile web --dump-config`、`pnpm run build:artifacts`、`pnpm run build:check`。
 
 失敗時の対応:
 
@@ -140,6 +140,13 @@ Get-FileHash $exe -Algorithm SHA256
 ログ末尾で `smoke-packaged-runtime` まで成功し、コマンドが exit 0 で終わったことを確認する。
 
 ## Windows 固有の対策
+
+- `--check` が `vswhere: ProgramFiles(x86) is not set` で失敗したら、エージェントのシェルが環境変数名を大文字（`PROGRAMFILES(X86)`）で継承している。preflight は大文字小文字を区別するコピーを読むため、同じシェルで名前を作り直してから実行する。
+
+  ```powershell
+  Remove-Item 'env:PROGRAMFILES(X86)'
+  [Environment]::SetEnvironmentVariable('ProgramFiles(x86)', 'C:\Program Files (x86)', 'Process')
+  ```
 
 - Git Bash の GNU `tar` が `C:\...` をリモート指定と解釈して `Cannot connect to C: resolve failed` で失敗したら、ビルドするシェルだけ `C:\Windows\System32` を PATH の先頭に置き、Windows 標準の `tar.exe` を使う。
 - Inspector DevTools 生成の `rename` が `EPERM` で失敗したら、dsh-ops の `docs/telemetory-fix/update-installer.md`「Windows 固有のビルド対策」の Node プリロードを、そのビルドプロセスの `NODE_OPTIONS` にだけ渡す。
