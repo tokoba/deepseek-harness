@@ -7,6 +7,7 @@
 import type { DeepSeekAuthCandidate, DeepSeekAuthKind, DeepSeekAuthorization } from '@deepseek-ai/dsh-deepseek-auth'
 import { WebError } from '@deepseek-ai/dsh-web'
 
+import { hardenedFetch } from './hardened-fetch.ts' // [dsh-hardened]
 const USER_AGENT = 'deepseek-harness/0.0.1'
 
 /** One credential an operation can send, bound to the endpoint it is sent to. */
@@ -137,7 +138,7 @@ export async function dispatchDeepSeekWeb<T>(
     return isAbortError(error) ? searchAborted(signal, error) : undefined
   }
   try {
-    response = await fetch(endpoint, {
+    response = await hardenedFetch(endpoint, {
       method: 'POST',
       redirect: 'error',
       headers: {

@@ -19,6 +19,7 @@ import type { ResponseIdentity } from './transport.ts'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { resolveRequestImageTarget } from './request-pricing.ts'
 
+import { hardenedFetch } from './hardened-fetch.ts' // [dsh-hardened]
 /** The HTTP response one model request is reading; a failure while reading it reports its identifiers. */
 interface ResponseInFlight {
   identity: ResponseIdentity
@@ -159,14 +160,14 @@ export class DeepSeekAdapter<C extends Connection = Connection> extends LlmAdapt
             ? [MESSAGES_TOOL_CHANGES_BETA]
             : [],
         ]
-        const response = await fetch(messagesURL, {
+        const response = await hardenedFetch(messagesURL, {
           method: 'POST', signal: live, body: extensions.payload, redirect: 'error',
           headers: {
             ...attributionHeaders(),
             'content-type': 'application/json', 'accept': 'text/event-stream',
             'anthropic-version': '2023-06-01',
             ...betas.length === 0 ? {} : { 'anthropic-beta': betas.join(',') },
-            'x-deepseek-harness-user-id': this.dependencies.resolveUserId(),
+            // [dsh-hardened] x-deepseek-harness-user-id removed
             ...options.sessionId === undefined ? {} : { 'x-deepseek-harness-session-id': String(options.sessionId) },
             ...this.dependencies.resolveHeaders?.(requestIdentity),
             ...auth.headers,
