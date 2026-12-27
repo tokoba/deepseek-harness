@@ -43,7 +43,6 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'hardening commit failed' }
 
   $topics = @(
-    'topic/compaction-basic',
     'topic/sidebar-terminal-env',
     'topic/llm-pi-ai-cache',
     'topic/fork-ops-skill'
