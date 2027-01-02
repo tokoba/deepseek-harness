@@ -79,6 +79,8 @@ describe('SidebarRoot.module.css', () => {
     expect(root?.get('--dsh-sidebar-row-padding')).toBe('12px')
     expect(root?.get('--dsh-sidebar-label-gap')).toBe('6px')
     expect(root?.get('--dsh-sidebar-paint-inset')).toBe('3px')
+    expect(root?.get('font-size')).toBe('13px')
+    expect(declarations('.newSession')?.get('font-size')).toBe('13px')
     expect(root?.get('padding')).toBe('6px var(--dsh-sidebar-inline-padding)')
     expect(declarations('.scrollRegion')?.get('min-height')).toBe('0')
     expect(declarations('.root:not(.collapsed) .scrollRegion')?.get('container-type')).toBe('size')

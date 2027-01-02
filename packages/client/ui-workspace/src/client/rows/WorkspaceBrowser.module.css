@@ -274,7 +274,7 @@
   background: transparent;
   opacity: 0;
   pointer-events: none;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-primary);
   transition: opacity 120ms var(--ds-ease-in-out);
@@ -618,7 +618,7 @@
 .empty {
   padding: 16px 12px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .emptyState {
@@ -629,7 +629,7 @@
   margin-top: 80px;
   padding: 0 12px;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 20px;
 }
 
@@ -643,7 +643,7 @@
   border: none;
   background: none;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 20px;
   color: var(--dsw-alias-link);
 }
