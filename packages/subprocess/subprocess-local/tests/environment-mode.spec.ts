@@ -85,7 +85,8 @@ describe('terminal environment mode', () => {
   it.each([undefined, 'scrubbed', 'inherit-user'] as const)('uses %s only for real PTY allocation and leaves ordinary children filtered', async (environmentMode) => {
     seedEnvironment()
     const ctx = new Context()
-    const fiber = await ctx.plugin(LocalSubprocessRuntime)
+    const fiber = ctx.use(LocalSubprocessRuntime)
+    await fiber
     try {
       const script = `const names=${JSON.stringify(names)}; process.stdout.write('ENV:'+JSON.stringify(names.map(name=>process.env[name]??null))+'\\n')`
       const ordinary = ctx.subprocess.spawn({
