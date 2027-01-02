@@ -44,6 +44,7 @@ try {
 
   $topics = @(
     'topic/sidebar-terminal-env',
+    'topic/sidebar-font-size',
     'topic/llm-pi-ai-cache',
     'topic/fork-ops-skill'
   )
